@@ -140,6 +140,7 @@ export function runAudit() {
       '<div class="qsub">Add your details, answer nine quick questions, and get a straight read on where your projects lose time and money, sent to your inbox.</div>'+
       '<div class="fld" id="f-name"><label>Your name</label><input id="i-name" placeholder="First and last name" autocomplete="name" value="'+esc(lead.name)+'"><div class="errmsg">Please enter your name.</div></div>'+
       '<div class="fld" id="f-email"><label>Work email</label><input id="i-email" type="email" placeholder="you@studio.com" inputmode="email" autocomplete="email" value="'+esc(lead.email)+'"><div class="errmsg">Enter a valid email.</div></div>'+
+      '<div class="fld" id="f-phone"><label>Phone number</label><input id="i-phone" type="tel" placeholder="10 digit mobile number" inputmode="numeric" maxlength="10" autocomplete="tel" value="'+esc(lead.phone)+'"><div class="errmsg">Enter a 10 digit phone number.</div></div>'+
       '<button class="btn" id="start">Start the check</button>'+
       '<ul class="introlist">'+
         '<li><span class="ck"></span>Built only for interior and design-build studios</li>'+
@@ -148,14 +149,29 @@ export function runAudit() {
       '</ul>'+
       '<div class="trust"><span><b>50+</b> studios</span><span><b>6</b> cities</span><span><b>8</b> modules</span><span>Enquiry to handover</span></div>'+
       '</div>';
+
+    // Phone input: digits only, hard capped at 10.
+    // keydown blocks non-digit characters before they ever appear.
+    // input cleans anything that arrives another way (paste, drag, autofill)
+    // and strips a pasted +91 or leading 0 so "+91 98765 43210" lands as
+    // the correct 10 digits, not the country code plus 8 digits.
+    var ph = document.getElementById('i-phone');
+    ph.addEventListener('keydown', function(e){
+      if(e.key && e.key.length===1 && !/\d/.test(e.key) && !e.ctrlKey && !e.metaKey){ e.preventDefault(); }
+    });
+    ph.addEventListener('input', function(){
+      var d = cleanPhone(this.value);
+      if(this.value !== d) this.value = d;
+    });
+
     document.getElementById('start').onclick = function(){
-      var ok=true, nf=document.getElementById('f-name'), ef=document.getElementById('f-email');
-      var nm=val('i-name'), em=val('i-email');
+      var ok=true, nf=document.getElementById('f-name'), ef=document.getElementById('f-email'), pf=document.getElementById('f-phone');
+      var nm=val('i-name'), em=val('i-email'), phn=cleanPhone(val('i-phone'));
       if(nm.length>1){nf.classList.remove('err');}else{nf.classList.add('err');ok=false;}
       if(/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)){ef.classList.remove('err');}else{ef.classList.add('err');ok=false;}
+      if(/^\d{10}$/.test(phn)){pf.classList.remove('err');}else{pf.classList.add('err');ok=false;}
       if(!ok) return;
-      lead.name=nm; lead.email=em;
-      lead.phone=val('i-phone'); // captured only if a phone input exists on the form
+      lead.name=nm; lead.email=em; lead.phone=phn;
       var d=auditData({segment:'started'});
       if(window.fbq) fbq('track','Lead', d);
       pushWebhook(d);
@@ -406,6 +422,16 @@ export function runAudit() {
   }
 
   function val(id){ var e=document.getElementById(id); return e? e.value.trim() : ''; }
+  // Digits only, capped at 10. If a pasted number carries the 91 country
+  // code or a leading 0, strip it so the real 10 digit number survives.
+  function cleanPhone(v){
+    var d = (v||'').replace(/\D/g,'');
+    if(d.length > 10){
+      if(d.slice(0,2) === '91' && d.length >= 12){ d = d.slice(2); }
+      else if(d.charAt(0) === '0' && d.length === 11){ d = d.slice(1); }
+    }
+    return d.slice(0,10);
+  }
   function esc(s){ return (s||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 
   intro();
