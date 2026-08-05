@@ -42,7 +42,7 @@ export function runAudit() {
         {l:'7 to 15', s:3},
         {l:'More than 15', s:4}
       ]},
-    { id:'team', q:'How big is the team?',
+    { id:'team', q:'How many employees are there in your studio?',
       opts:[
         {l:'Just me', s:1},
         {l:'2 to 5 people', s:2},
