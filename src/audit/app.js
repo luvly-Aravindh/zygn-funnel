@@ -91,19 +91,7 @@ export function runAudit() {
   };
 
   var answers = {}, idx = -1, history = [];
-  var completed = false, abandonSent = false;
-
-  // If the lead entered the quiz, answered at least one question, and leaves
-  // before finishing, send what they answered as segment "abandoned".
-  window.addEventListener('pagehide', function(){
-    if(completed || abandonSent) return;
-    if(!lead.email) return;
-    var any = false; for(var k in answers){ any = true; break; }
-    if(!any) return;
-    abandonSent = true;
-    var d = auditData({segment:'abandoned'});
-    pushWebhook(d);
-  });
+  var completed = false, leadSubmitted = false;
   var lead = {name:'', email:'', phone:''};
   var maxScore = questions.reduce(function(t,q){
     return t + Math.max.apply(null, q.opts.map(function(o){return o.s;}));
@@ -166,7 +154,6 @@ export function runAudit() {
       lead.name=nm; lead.email=em; lead.phone=phn;
       var d=auditData({segment:'started'});
       if(window.fbq) fbq('track','Lead', d);
-      pushWebhook(d);
       history=[]; goTo(0);
     };
   }
@@ -261,8 +248,11 @@ export function runAudit() {
     return TIDYCAL + (TIDYCAL.indexOf('?')>-1 ? '&' : '?') + q.join('&');
   }
   function pushWebhook(data){
-    // postLead sends directly to the configured Desk API and retries one
-    // transient failure. Keep the quiz responsive while the request runs.
+    // Desk treats a repeat submission as a duplicate. Send exactly once, only
+    // after the audit has a final segment so downstream email automation gets
+    // the complete lead rather than the initial "started" event.
+    if(leadSubmitted) return;
+    leadSubmitted = true;
     postLead(data);
   }
   function ansLabel(id){
