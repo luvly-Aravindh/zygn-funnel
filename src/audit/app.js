@@ -125,7 +125,7 @@ export function runAudit() {
       '<h1 class="qh">Find out where your studio is leaking, in about 2 minutes.</h1>'+
       '<div class="qsub">Add your details, answer nine quick questions, and get a straight read on where your projects lose time and money, sent to your inbox.</div>'+
       '<div class="fld" id="f-name"><label>Your name</label><input id="i-name" placeholder="First and last name" autocomplete="name" value="'+esc(lead.name)+'"><div class="errmsg">Please enter your name.</div></div>'+
-      '<div class="fld" id="f-email"><label>Work email</label><input id="i-email" type="email" placeholder="you@studio.com" inputmode="email" autocomplete="email" value="'+esc(lead.email)+'"><div class="errmsg">Enter a valid email.</div></div>'+
+      '<div class="fld" id="f-email"><label>Work email</label><input id="i-email" type="email" placeholder="you@studio.com" inputmode="email" autocomplete="email" value="'+esc(lead.email)+'"><div class="errmsg" id="email-error">Enter a valid work email.</div></div>'+
       '<div class="fld" id="f-phone"><label>Phone number</label><input id="i-phone" type="tel" placeholder="10 digit mobile number" inputmode="numeric" maxlength="10" autocomplete="tel" value="'+esc(lead.phone)+'"><div class="errmsg">Enter a 10 digit phone number.</div></div>'+
       '<button class="btn" id="start">Start the check</button>'+
       '<ul class="introlist">'+
@@ -152,9 +152,15 @@ export function runAudit() {
 
     document.getElementById('start').onclick = function(){
       var ok=true, nf=document.getElementById('f-name'), ef=document.getElementById('f-email'), pf=document.getElementById('f-phone');
-      var nm=val('i-name'), em=val('i-email'), phn=cleanPhone(val('i-phone'));
+      var nm=val('i-name'), em=val('i-email').toLowerCase(), phn=cleanPhone(val('i-phone'));
       if(nm.length>1){nf.classList.remove('err');}else{nf.classList.add('err');ok=false;}
-      if(/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)){ef.classList.remove('err');}else{ef.classList.add('err');ok=false;}
+      if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)){
+        document.getElementById('email-error').textContent='Enter a valid work email.';
+        ef.classList.add('err'); ok=false;
+      }else if(!isWorkEmail(em)){
+        document.getElementById('email-error').textContent='Please use your work email. Gmail, Yahoo, and other personal email addresses are not accepted.';
+        ef.classList.add('err'); ok=false;
+      }else{ ef.classList.remove('err'); }
       if(/^\d{10}$/.test(phn)){pf.classList.remove('err');}else{pf.classList.add('err');ok=false;}
       if(!ok) return;
       lead.name=nm; lead.email=em; lead.phone=phn;
@@ -359,6 +365,24 @@ export function runAudit() {
   }
 
   function val(id){ var e=document.getElementById(id); return e? e.value.trim() : ''; }
+  function isWorkEmail(email){
+    var domain = String(email).split('@')[1] || '';
+    var personalDomains = [
+      'gmail.com', 'googlemail.com', 'yahoo.com', 'ymail.com', 'rocketmail.com',
+      'hotmail.com', 'outlook.com', 'live.com', 'msn.com', 'aol.com', 'icloud.com',
+      'me.com', 'mac.com', 'proton.me', 'protonmail.com', 'gmx.com', 'yandex.com',
+      'mail.ru', 'rediffmail.com', 'zoho.com'
+    ];
+    var disposableDomains = [
+      'mailinator', '10minutemail', 'guerrillamail', 'sharklasers', 'yopmail',
+      'temp-mail', 'tempmail', 'throwaway', 'trashmail', 'getnada', 'maildrop'
+    ];
+    if(personalDomains.indexOf(domain) !== -1) return false;
+    for(var i=0; i<disposableDomains.length; i++){
+      if(domain.indexOf(disposableDomains[i]) !== -1) return false;
+    }
+    return true;
+  }
   // Digits only, capped at 10. If a pasted number carries the 91 country
   // code or a leading 0, strip it so the real 10 digit number survives.
   function cleanPhone(v){
