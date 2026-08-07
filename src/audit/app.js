@@ -1,18 +1,12 @@
 // Page logic ported verbatim from the original Zygn audit page.
 // Wrapped as a function so the React component can run it after mount.
+import { postLead } from './lead.js';
+
 export function runAudit() {
 // Booking link qualified studios are sent to.
   window.TIDYCAL_URL  = "https://tidycal.com/marketingptgtech/30min-free-editorial-zygn-demo";
-  // Optional: a webhook (Zapier / Make / your backend) to store every lead.
-  // Leave blank to skip. Leads still fire to the Meta Pixel either way.
-  window.LEAD_WEBHOOK = "https://getnos.io/zygn-funnel/api/lead.php";
-  // Title of the free ebook your automation emails to studios too small to
-  // qualify. Wire your automation to send it when a lead arrives with
-  // segment "too_small". Leave blank for a generic line.
   window.EBOOK_TITLE  = "The Lean Studio Playbook";
-  // Where a booked studio lands after the calendar. Relative filename works when
-  // all pages sit in the same folder. In production, set this same URL as the
-  // redirect in your TidyCal booking so the hop happens automatically.
+
   window.THANKYOU_URL = "thanks.html";
 
 (function(){
@@ -101,8 +95,6 @@ export function runAudit() {
 
   // If the lead entered the quiz, answered at least one question, and leaves
   // before finishing, send what they answered as segment "abandoned".
-  // sendBeacon survives the page closing; the body is form-urlencoded, the
-  // shape the PHP endpoint reads natively.
   window.addEventListener('pagehide', function(){
     if(completed || abandonSent) return;
     if(!lead.email) return;
@@ -110,13 +102,7 @@ export function runAudit() {
     if(!any) return;
     abandonSent = true;
     var d = auditData({segment:'abandoned'});
-    var sent = false;
-    try{
-      if(window.LEAD_WEBHOOK && navigator.sendBeacon){
-        sent = navigator.sendBeacon(window.LEAD_WEBHOOK, encodeForm(d));
-      }
-    }catch(e){}
-    if(!sent) pushWebhook(d);
+    pushWebhook(d);
   });
   var lead = {name:'', email:'', phone:''};
   var maxScore = questions.reduce(function(t,q){
@@ -268,59 +254,10 @@ export function runAudit() {
     if(!q.length) return TIDYCAL;
     return TIDYCAL + (TIDYCAL.indexOf('?')>-1 ? '&' : '?') + q.join('&');
   }
-  // Flatten a lead object into application/x-www-form-urlencoded, the body
-  // shape the PHP endpoint reads natively via $_POST. This is the transport
-  // that is proven to deliver on this host.
-  function encodeForm(data){
-    var p = new URLSearchParams();
-    for(var k in data){
-      if(!Object.prototype.hasOwnProperty.call(data,k)) continue;
-      p.append(k, data[k] == null ? '' : String(data[k]));
-    }
-    return p;
-  }
-
   function pushWebhook(data){
-    // Reliable fire-and-forget. Three layers:
-    //   1. fetch with a text/plain body (a CORS "simple request", so no
-    //      preflight can block it even when the funnel and the API live
-    //      on different domains). lead.php parses the raw JSON body
-    //      regardless of content type.
-    //   2. Two automatic retries with backoff on network failure or a
-    //      non-2xx response.
-    //   3. navigator.sendBeacon as the last resort, which survives the
-    //      user navigating away mid-send.
-    // The UI never waits on any of this, so the flow is unchanged.
-    if(!window.LEAD_WEBHOOK) return;
-    var url = window.LEAD_WEBHOOK;
-    var body = encodeForm(data);
-    function beacon(){
-      try{
-        if(navigator.sendBeacon){
-          navigator.sendBeacon(url, encodeForm(data));
-        }
-      }catch(e){}
-    }
-    function attempt(triesLeft){
-      var fired = false;
-      try{
-        fetch(url,{
-          method:'POST',
-          body:body,
-          keepalive:true,
-          credentials:'omit',
-          cache:'no-store'
-        }).then(function(r){
-          if(!r.ok) throw new Error('HTTP '+r.status);
-        }).catch(function(){
-          if(triesLeft>0){ setTimeout(function(){ attempt(triesLeft-1); }, 1800); }
-          else { beacon(); }
-        });
-        fired = true;
-      }catch(e){}
-      if(!fired) beacon();
-    }
-    attempt(2);
+    // postLead sends directly to the configured Desk API and retries one
+    // transient failure. Keep the quiz responsive while the request runs.
+    postLead(data);
   }
   function ansLabel(id){
     for(var i=0;i<questions.length;i++){ if(questions[i].id===id){ var a=answers[id]; return a!=null? questions[i].opts[a].l : null; } }
